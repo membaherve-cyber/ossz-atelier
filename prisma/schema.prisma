@@ -32,7 +32,11 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  assignedTasks ProductionTask[] @relation("TaskAssignee")
+  assignedTasks      ProductionTask[]        @relation("TaskAssignee")
+  salaryProfiles     SalaryProfile[]         @relation("SalaryProfileStaff")
+  payrollLines       PayrollLine[]           @relation("PayrollLineStaff")
+  advancesIssued     StaffAdvance[]          @relation("StaffAdvanceIssued")
+  responsibleExpenses Expense[]             @relation("ExpenseResponsible")
 
   @@index([role, isActive])
   @@index([isActive])
@@ -72,15 +76,23 @@ model Order {
   priority             String    @default("NORMAL") // LOW | NORMAL | HIGH | URGENT
   notes                String?
   createdById          String?
+  // Financial extension (XAF, optional until quoted by Management).
+  totalValue           Int?      // agreed customer order value
+  isDraft              Boolean   @default(false) // saved as draft (pieces not yet assigned)
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  customer Customer         @relation(fields: [customerId], references: [id])
-  tasks    ProductionTask[]
+  customer          Customer                @relation(fields: [customerId], references: [id])
+  tasks             ProductionTask[]
+  payments          Payment[]
+  expenses          Expense[]
+  purchases         Purchase[]
+  labourAllocations OrderLabourAllocation[]
 
   @@index([customerId])
   @@index([orderDate])
   @@index([priority])
+  @@index([isDraft])
 }
 
 // ---------------------------------------------------------------------------
@@ -101,6 +113,7 @@ model ProductionTask {
   priority      String    @default("NORMAL")
   status        String    @default("UNASSIGNED")
   progress      Int       @default(0) // 0-100
+  quantity      Int       @default(1) // units of the garment piece in the order
   assignedStaffId String?
   cancelReason  String?
   blockedReason String?
@@ -343,6 +356,328 @@ model IncentiveRecord {
   @@index([staffId])
   @@index([period])
   @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// ACCOUNTING — customer payments (income)
+// ---------------------------------------------------------------------------
+
+/// Money actually received from a customer. Multiple payments per order are
+/// supported; the outstanding balance is always recomputed from the payment
+/// history (never stored redundantly).
+model Payment {
+  id              String   @id @default(cuid())
+  reference       String   @unique // PAY-0001 (system generated)
+  orderId         String
+  amount          Int      // XAF received
+  paymentDate     DateTime
+  method          String   @default("CASH") // CASH | MTN_MOMO | ORANGE_MONEY | BANK_TRANSFER | OTHER
+  transactionRef  String?
+  notes           String?
+  recordedById    String?
+  recordedByName  String?
+  createdAt       DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([orderId, paymentDate])
+  @@index([paymentDate])
+  @@index([method])
+}
+
+// ---------------------------------------------------------------------------
+// ACCOUNTING — expense categories & expenses
+// ---------------------------------------------------------------------------
+
+/// Configurable expense category. `group` is one of MATERIALS | TRANSPORT |
+/// OPERATIONS | PERSONNEL | ADMIN | OTHER; defaults are seeded, more can be
+/// created by authorized users.
+model ExpenseCategory {
+  id          String   @id @default(cuid())
+  code        String?  @unique // stable code for seeded defaults
+  name        String
+  group       String   @default("OTHER")
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  expenses Expense[]
+
+  @@index([group])
+  @@index([isActive])
+}
+
+/// A workshop expense. status: DRAFT | PENDING | APPROVED | REJECTED | PAID.
+/// taskId is a plain reference (no FK) — matching the createdById convention.
+model Expense {
+  id             String    @id @default(cuid())
+  reference      String    @unique // EXP-0001 (system generated)
+  categoryId     String
+  description    String
+  amount         Int       // XAF
+  currency       String    @default("XAF")
+  dateIncurred   DateTime
+  paymentDate    DateTime?
+  paymentMethod  String?
+  payee         String? // person or supplier receiving the payment
+  orderId        String?
+  taskId         String? // related production task (reference only)
+  staffId        String? // responsible staff member (e.g. transport errand)
+  status         String    @default("PENDING")
+  remarks        String?
+  receiptData    String?   // base64 data-URL receipt attachment (optional)
+  receiptName    String?
+  recordedById   String?
+  recordedByName String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  category ExpenseCategory @relation(fields: [categoryId], references: [id])
+  order    Order?          @relation(fields: [orderId], references: [id])
+  staff    User?           @relation("ExpenseResponsible", fields: [staffId], references: [id])
+
+  @@index([categoryId])
+  @@index([status])
+  @@index([dateIncurred])
+  @@index([orderId])
+  @@index([staffId])
+}
+
+// ---------------------------------------------------------------------------
+// ACCOUNTING — salaries, payroll, staff advances
+// ---------------------------------------------------------------------------
+
+/// Remuneration structure per staff member (confidential — accounting only).
+/// remunerationType: MONTHLY_FIXED | DAILY | WEEKLY | TASK_BASED | COMMISSION | CUSTOM
+model SalaryProfile {
+  id               String   @id @default(cuid())
+  staffId          String
+  remunerationType String   @default("MONTHLY_FIXED")
+  rate             Int      // agreed amount in XAF
+  effectiveDate    DateTime
+  frequency        String   @default("MONTHLY")
+  allowance        Int      @default(0) // recurring allowance in XAF
+  status           String   @default("ACTIVE") // ACTIVE | INACTIVE
+  remarks          String?
+  createdById      String?
+  createdByName    String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  staff User @relation("SalaryProfileStaff", fields: [staffId], references: [id])
+
+  @@index([staffId, status])
+  @@index([status])
+}
+
+/// A payroll period, e.g. "January 2027 Payroll". status: DRAFT | APPROVED |
+/// PARTIALLY_PAID | PAID. Salary payments are recorded, never auto-executed.
+model PayrollPeriod {
+  id             String    @id @default(cuid())
+  label          String    @unique
+  periodStart    DateTime
+  periodEnd      DateTime
+  status         String    @default("DRAFT")
+  notes          String?
+  createdById    String?
+  createdByName  String?
+  approvedById   String?
+  approvedByName String?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  lines PayrollLine[]
+
+  @@index([status])
+  @@index([periodStart])
+}
+
+/// One payroll line per staff member per period (denormalized staff name for
+/// history preservation). paymentStatus: PENDING | PAID.
+model PayrollLine {
+  id                String    @id @default(cuid())
+  payrollPeriodId  String
+  staffId          String
+  staffName        String
+  baseSalary       Int       @default(0)
+  allowances        Int       @default(0)
+  deductions       Int       @default(0)
+  advancesRecovered Int      @default(0)
+  bonuses           Int       @default(0)
+  netPay           Int       @default(0)
+  paymentStatus    String    @default("PENDING")
+  paymentDate      DateTime?
+  paymentMethod    String?
+  transactionRef   String?
+  remarks          String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  payrollPeriod PayrollPeriod @relation(fields: [payrollPeriodId], references: [id])
+  staff         User          @relation("PayrollLineStaff", fields: [staffId], references: [id])
+
+  @@unique([payrollPeriodId, staffId])
+  @@index([staffId])
+}
+
+/// Money advanced to an employee before salary payment.
+/// status: PENDING_APPROVAL | APPROVED | DISBURSED | PARTIALLY_RECOVERED |
+/// FULLY_RECOVERED | CANCELLED. Recovered advances are NOT new expenses.
+model StaffAdvance {
+  id             String   @id @default(cuid())
+  reference      String   @unique // ADV-0001 (system generated)
+  staffId        String
+  amount         Int      // XAF advanced
+  dateIssued     DateTime
+  reason         String?
+  paymentMethod  String?
+  repaymentPlan  String?
+  recoveredAmount Int     @default(0)
+  status         String   @default("PENDING_APPROVAL")
+  recordedById   String?
+  recordedByName String?
+  createdAt       DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  staff      User               @relation("StaffAdvanceIssued", fields: [staffId], references: [id])
+  recoveries AdvanceRecovery[]
+
+  @@index([staffId, status])
+  @@index([status])
+}
+
+/// An advance repayment event. source: MANUAL | PAYROLL (deduction).
+model AdvanceRecovery {
+  id               String   @id @default(cuid())
+  advanceId        String
+  amount           Int
+  date             DateTime
+  source           String   @default("MANUAL")
+  payrollPeriodId  String? // set when recovered through payroll
+  recordedById     String?
+  recordedByName   String?
+  note             String?
+  createdAt         DateTime @default(now())
+
+  advance StaffAdvance @relation(fields: [advanceId], references: [id])
+
+  @@index([advanceId, date])
+}
+
+// ---------------------------------------------------------------------------
+// ACCOUNTING — suppliers & material purchases
+// ---------------------------------------------------------------------------
+
+model Supplier {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String?
+  address   String?
+  email     String?
+  materials String? // materials supplied
+  notes     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchases Purchase[]
+
+  @@index([name])
+}
+
+/// A material purchase from a supplier. totalCost is computed from the line
+/// items server-side. paymentStatus: UNPAID | PARTIALLY_PAID | PAID.
+model Purchase {
+  id             String    @id @default(cuid())
+  reference      String    @unique // PUR-0001 (system generated)
+  supplierId     String
+  purchaseDate   DateTime
+  description    String
+  totalCost      Int       @default(0)
+  paidAmount     Int       @default(0)
+  paymentStatus  String    @default("UNPAID")
+  paymentMethod  String?
+  orderId        String?   // related customer order (optional)
+  receiptData    String?
+  receiptName    String?
+  recordedById   String?
+  recordedByName String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  supplier Supplier       @relation(fields: [supplierId], references: [id])
+  order    Order?         @relation(fields: [orderId], references: [id])
+  items    PurchaseItem[]
+
+  @@index([supplierId])
+  @@index([purchaseDate])
+  @@index([orderId])
+}
+
+model PurchaseItem {
+  id          String   @id @default(cuid())
+  purchaseId  String
+  description String
+  quantity    Float    @default(1)
+  unitPrice   Int      // XAF per unit
+  lineTotal   Int      // quantity * unitPrice (computed server-side)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id])
+
+  @@index([purchaseId])
+}
+
+// ---------------------------------------------------------------------------
+// ACCOUNTING — order-level cost & profitability
+// ---------------------------------------------------------------------------
+
+/// Explicit labour cost attributed to an order by Management. Actual recorded
+/// expenses and purchases linked to the order are aggregated automatically;
+/// labour needs a transparent, explicit allocation (never automatic).
+model OrderLabourAllocation {
+  id              String   @id @default(cuid())
+  orderId         String
+  amount          Int      // XAF of labour cost attributed to this order
+  method          String   @default("MANUAL") // MANUAL | PERCENTAGE
+  note            String?
+  date            DateTime @default(now())
+  allocatedById   String?
+  allocatedByName String?
+  createdAt       DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
+}
+
+// ---------------------------------------------------------------------------
+// ACCOUNTING — incentive payables (performance ↔ accounting integration)
+// ---------------------------------------------------------------------------
+
+/// Financial-side record of an APPROVED incentive. Created when Management
+/// approves an IncentiveRecord; paid via the accounting module. Counted once —
+/// never both as a payroll bonus and a separate expense.
+model IncentivePayment {
+  id                String    @id @default(cuid())
+  incentiveRecordId String    @unique
+  staffId          String
+  staffName        String
+  period           String
+  amount           Int      // approved amount in XAF
+  approvedAt       DateTime
+  approvedByName   String?
+  paymentStatus    String    @default("UNPAID") // UNPAID | PAID
+  paymentDate      DateTime?
+  paymentMethod    String?
+  recordedById     String?
+  recordedByName   String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([staffId])
+  @@index([paymentStatus])
 }
 
 // ---------------------------------------------------------------------------

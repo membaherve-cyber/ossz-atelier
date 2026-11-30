@@ -120,6 +120,12 @@ const createTaskSchema = z.object({
       z.object({
         garmentPiece: z.string().trim().min(1, "Garment piece name is required").max(100),
         category: z.string().default("FULL"),
+        quantity: z
+          .number()
+          .int("Quantity must be a whole number")
+          .min(1, "Quantity must be at least 1")
+          .max(500, "Quantity cannot exceed 500 per piece")
+          .default(1),
         instructions: z.string().trim().max(2000).optional().nullable(),
         deadline: isoDate.optional().nullable(),
         priority: z.string().default("NORMAL"),
@@ -206,6 +212,7 @@ export const POST = withApi(async (req: Request) => {
           orderId: order.id,
           garmentPiece: t.garmentPiece.trim(),
           category: t.category,
+          quantity: t.quantity,
           instructions: t.instructions || null,
           deadline: t.deadline ? new Date(t.deadline) : order.expectedDeliveryDate,
           priority: t.priority,

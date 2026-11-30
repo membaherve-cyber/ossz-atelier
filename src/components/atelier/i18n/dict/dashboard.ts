@@ -33,7 +33,7 @@ const entries: DictEntries = {
     en: "Complete production overview across all registered orders and staff.",
     fr: "Vue d'ensemble complète de la production, pour toutes les commandes enregistrées et tout le personnel.",
   },
-  "dash.createTasks": { en: "Create Tasks", fr: "Créer des tâches" },
+  "dash.createTasks": { en: "New Order", fr: "Nouvelle commande" },
   "dash.stat.totalOrders": { en: "Registered Orders", fr: "Commandes enregistrées" },
   "dash.stat.activeTasks": { en: "Active Tasks", fr: "Tâches actives" },
   "dash.stat.unassigned": { en: "Unassigned", fr: "Non affectées" },

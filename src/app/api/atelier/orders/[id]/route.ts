@@ -4,6 +4,7 @@ import { ApiError, json, parseBody, withApi } from "@/lib/api";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/atelier/audit";
 import { serializeTask, taskInclude } from "@/lib/atelier/tasks";
+import { computeOrderFinancials, serializePayment } from "@/lib/atelier/finance";
 import { PRIORITIES } from "@/lib/atelier/constants";
 
 // ---------------------------------------------------------------------------
@@ -24,8 +25,10 @@ type OrderWithRelations = {
   instructions: string | null;
   priority: string;
   notes: string | null;
+  totalValue: number | null;
+  isDraft: boolean;
   createdAt: Date;
-  customer: { name: string; phone: string };
+  customer: { name: string; phone: string; email: string | null; address: string | null; notes: string | null };
   tasks: Array<{ status: string; progress: number }>;
 };
 
@@ -53,6 +56,8 @@ function serializeOrder(o: OrderWithRelations) {
     instructions: o.instructions,
     priority: o.priority,
     notes: o.notes,
+    totalValue: o.totalValue ?? null,
+    isDraft: o.isDraft,
     createdAt: o.createdAt.toISOString(),
     taskCount,
     completedTaskCount,
@@ -67,8 +72,19 @@ const isoDate = z
   .refine((v) => !Number.isNaN(new Date(v).getTime()), "Invalid date");
 
 // ---------------------------------------------------------------------------
-// GET /api/atelier/orders/[id] — order detail with its production tasks.
+// GET /api/atelier/orders/[id] — full order detail: header + customer extras,
+// production tasks, payments (running balance), financials, labour allocations
+// and a merged chronological activity feed.
 // ---------------------------------------------------------------------------
+
+type ActivityEvent = {
+  id: string;
+  kind: "ASSIGNMENT" | "STATUS" | "COMMENT" | "PAYMENT" | "LABOUR" | "CREATION";
+  label: string;
+  userName: string;
+  detail: string;
+  createdAt: Date;
+};
 
 export const GET = withApi(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
   await requirePermission("orders.view");
@@ -83,11 +99,162 @@ export const GET = withApi(async (req: Request, { params }: { params: Promise<{ 
     orderBy: { createdAt: "asc" },
   });
 
-  return json({ order: serializeOrder(order), tasks: tasks.map(serializeTask) });
+  const [payments, financials, labourAllocations] = await Promise.all([
+    db.payment.findMany({
+      where: { orderId: id },
+      include: { order: { include: { customer: true } } },
+      orderBy: [{ paymentDate: "asc" }, { createdAt: "asc" }],
+    }),
+    computeOrderFinancials(id),
+    db.orderLabourAllocation.findMany({
+      where: { orderId: id },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+    }),
+  ]);
+
+  // History records for the activity feed (no Prisma relations on these
+  // tables — filtered by the order's task ids).
+  const taskIds = tasks.map((t) => t.id);
+  const assignments = taskIds.length
+    ? await db.taskAssignment.findMany({
+        where: { taskId: { in: taskIds } },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
+  const statusChanges = taskIds.length
+    ? await db.taskStatusChange.findMany({
+        where: { taskId: { in: taskIds } },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
+  const comments = taskIds.length
+    ? await db.taskComment.findMany({
+        where: { taskId: { in: taskIds } },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
+
+  // Payments serialized with the running outstanding balance.
+  let priorPaid = 0;
+  const paymentRows = payments.map((p) => {
+    const row = serializePayment(p, priorPaid);
+    priorPaid += p.amount;
+    return row;
+  });
+
+  // Merged chronological activity feed (newest first).
+  const pieceByTaskId = new Map(tasks.map((t) => [t.id, t.garmentPiece]));
+  const events: ActivityEvent[] = [];
+
+  for (const a of assignments) {
+    const piece = pieceByTaskId.get(a.taskId) ?? "—";
+    events.push({
+      id: `assignment-${a.id}`,
+      kind: "ASSIGNMENT",
+      label:
+        a.type === "REASSIGN"
+          ? `${piece} reassigned to ${a.staffName}`
+          : a.type === "UNASSIGN"
+            ? `${piece} unassigned from ${a.staffName}`
+            : `${piece} assigned to ${a.staffName}`,
+      userName: a.assignedByName,
+      detail: a.note ?? "",
+      createdAt: a.createdAt,
+    });
+  }
+  for (const s of statusChanges) {
+    const piece = pieceByTaskId.get(s.taskId) ?? "—";
+    events.push({
+      id: `status-${s.id}`,
+      kind: "STATUS",
+      label: `${piece}: ${s.fromStatus} → ${s.toStatus}`,
+      userName: s.userName,
+      detail: s.reason ?? "",
+      createdAt: s.createdAt,
+    });
+  }
+  for (const c of comments) {
+    const piece = pieceByTaskId.get(c.taskId) ?? "—";
+    events.push({
+      id: `comment-${c.id}`,
+      kind: "COMMENT",
+      label: `${piece}: comment${c.isIssue ? " (issue)" : ""}`,
+      userName: c.userName,
+      detail: c.message,
+      createdAt: c.createdAt,
+    });
+  }
+  for (const p of payments) {
+    events.push({
+      id: `payment-${p.id}`,
+      kind: "PAYMENT",
+      label: `Payment ${p.reference} received`,
+      userName: p.recordedByName ?? "—",
+      detail: `${p.amount.toLocaleString("en-US")} FCFA · ${p.method}${p.transactionRef ? ` · ${p.transactionRef}` : ""}`,
+      createdAt: p.createdAt,
+    });
+  }
+  for (const l of labourAllocations) {
+    events.push({
+      id: `labour-${l.id}`,
+      kind: "LABOUR",
+      label: `Labour cost allocated${l.note ? `: ${l.note}` : ""}`,
+      userName: l.allocatedByName ?? "—",
+      detail: `${l.amount.toLocaleString("en-US")} FCFA`,
+      createdAt: l.createdAt,
+    });
+  }
+  // Order creation event (creator name resolved from the user table).
+  let creatorName = "System";
+  if (order.createdById) {
+    const creatorUser = await db.user.findUnique({
+      where: { id: order.createdById },
+      select: { name: true },
+    });
+    if (creatorUser) creatorName = creatorUser.name;
+  }
+  events.push({
+    id: `creation-${order.id}`,
+    kind: "CREATION",
+    label: `Order ${order.orderNumber} created${order.isDraft ? " (draft)" : ""}`,
+    userName: creatorName,
+    detail: `${order.customer.name} · ${order.garmentCategory}`,
+    createdAt: order.createdAt,
+  });
+  events.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+  return json({
+    order: {
+      ...serializeOrder(order),
+      customerEmail: order.customer.email ?? null,
+      customerAddress: order.customer.address ?? null,
+      customerNotes: order.customer.notes ?? null,
+    },
+    tasks: tasks.map(serializeTask),
+    payments: paymentRows,
+    financials,
+    labourAllocations: labourAllocations.map((l) => ({
+      id: l.id,
+      amount: l.amount,
+      note: l.note,
+      date: l.date.toISOString(),
+      allocatedByName: l.allocatedByName,
+    })),
+    activity: events.map((e) => ({
+      id: e.id,
+      kind: e.kind,
+      label: e.label,
+      userName: e.userName,
+      detail: e.detail,
+      createdAt: e.createdAt.toISOString(),
+    })),
+  });
 });
 
 // ---------------------------------------------------------------------------
-// PATCH /api/atelier/orders/[id] — edit order details (customer is fixed).
+// PATCH /api/atelier/orders/[id] — edit order details (customer is fixed);
+// totalValue is only updated when present (explicit null clears it); the
+// "finalizeDraft" action promotes a draft whose pieces are all assigned.
 // ---------------------------------------------------------------------------
 
 const optionalDate = z.preprocess(
@@ -107,9 +274,17 @@ const updateOrderSchema = z.object({
     .min(1, "At least one piece is required")
     .max(200, "An order cannot exceed 200 pieces")
     .optional(),
+  totalValue: z
+    .number()
+    .int("Order value must be a whole number")
+    .min(0, "Order value cannot be negative")
+    .max(100_000_000, "Order value cannot exceed 100,000,000 FCFA")
+    .nullable()
+    .optional(),
   instructions: z.string().trim().max(4000).optional(),
   notes: z.string().trim().max(4000).optional(),
   priority: z.enum(PRIORITIES).optional(),
+  action: z.enum(["finalizeDraft"]).optional(),
 });
 
 export const PATCH = withApi(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
@@ -127,6 +302,27 @@ export const PATCH = withApi(async (req: Request, { params }: { params: Promise<
       throw new ApiError(
         409,
         `An order with number "${body.orderNumber}" already exists. Order numbers must be unique.`
+      );
+    }
+  }
+
+  // finalizeDraft: only a draft whose pieces are ALL assigned can be finalized.
+  if (body.action === "finalizeDraft") {
+    if (!existing.isDraft) {
+      throw new ApiError(400, "Only a draft order can be finalized.");
+    }
+    const tasks = await db.productionTask.findMany({
+      where: { orderId: id },
+      select: { assignedStaffId: true, garmentPiece: true },
+    });
+    const unassigned = tasks.filter((t) => !t.assignedStaffId);
+    if (tasks.length === 0 || unassigned.length > 0) {
+      const names = unassigned.map((t) => t.garmentPiece).join(", ");
+      throw new ApiError(
+        400,
+        tasks.length === 0
+          ? "This draft has no garment pieces. Add pieces before finalizing."
+          : `Assign all pieces before finalizing the draft. Unassigned: ${names}.`
       );
     }
   }
@@ -164,6 +360,12 @@ export const PATCH = withApi(async (req: Request, { params }: { params: Promise<
     data.numberOfPieces = body.numberOfPieces;
     changedFields.push("numberOfPieces");
   }
+  if (body.totalValue !== undefined) {
+    if (body.totalValue !== existing.totalValue) {
+      data.totalValue = body.totalValue;
+      changedFields.push("totalValue");
+    }
+  }
   if (body.instructions !== undefined && (body.instructions || null) !== existing.instructions) {
     data.instructions = body.instructions || null;
     changedFields.push("instructions");
@@ -177,12 +379,23 @@ export const PATCH = withApi(async (req: Request, { params }: { params: Promise<
     changedFields.push("priority");
   }
 
+  if (body.action === "finalizeDraft") {
+    data.isDraft = false;
+    changedFields.push("isDraft");
+  }
+
   if (changedFields.length > 0) {
     await db.order.update({ where: { id }, data });
-    await logAudit(user, "ORDER_UPDATED", "ORDER", id, {
-      orderNumber: body.orderNumber ?? existing.orderNumber,
-      changedFields,
-    });
+    if (body.action === "finalizeDraft") {
+      await logAudit(user, "ORDER_FINALIZED", "ORDER", id, {
+        orderNumber: body.orderNumber ?? existing.orderNumber,
+      });
+    } else {
+      await logAudit(user, "ORDER_UPDATED", "ORDER", id, {
+        orderNumber: body.orderNumber ?? existing.orderNumber,
+        changedFields,
+      });
+    }
   }
 
   const order = await db.order.findUnique({ where: { id }, include: orderInclude });

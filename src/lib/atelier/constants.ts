@@ -151,6 +151,94 @@ export type IncentiveStatus = (typeof INCENTIVE_STATUSES)[number];
 export const PAYMENT_STATUSES = ["UNPAID", "PAID"] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
+// --- Accounting (workshop financial management) -----------------------------
+
+export const PAYMENT_METHODS = [
+  "CASH",
+  "MTN_MOMO",
+  "ORANGE_MONEY",
+  "BANK_TRANSFER",
+  "OTHER",
+] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const EXPENSE_GROUPS = [
+  "MATERIALS",
+  "TRANSPORT",
+  "OPERATIONS",
+  "PERSONNEL",
+  "ADMIN",
+  "OTHER",
+] as const;
+export type ExpenseGroup = (typeof EXPENSE_GROUPS)[number];
+
+export const EXPENSE_STATUSES = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "PAID"] as const;
+export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
+
+/** Expenses in these statuses are counted in financial reports (no double counting). */
+export const EXPENSE_COUNTED_STATUSES: ExpenseStatus[] = ["APPROVED", "PAID"];
+
+export const REMUNERATION_TYPES = [
+  "MONTHLY_FIXED",
+  "DAILY",
+  "WEEKLY",
+  "TASK_BASED",
+  "COMMISSION",
+  "CUSTOM",
+] as const;
+export type RemunerationType = (typeof REMUNERATION_TYPES)[number];
+
+export const PAYROLL_STATUSES = ["DRAFT", "APPROVED", "PARTIALLY_PAID", "PAID"] as const;
+export type PayrollStatus = (typeof PAYROLL_STATUSES)[number];
+
+export const ADVANCE_STATUSES = [
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "DISBURSED",
+  "PARTIALLY_RECOVERED",
+  "FULLY_RECOVERED",
+  "CANCELLED",
+] as const;
+export type AdvanceStatus = (typeof ADVANCE_STATUSES)[number];
+
+export const PURCHASE_PAYMENT_STATUSES = ["UNPAID", "PARTIALLY_PAID", "PAID"] as const;
+export type PurchasePaymentStatus = (typeof PURCHASE_PAYMENT_STATUSES)[number];
+
+export const DATE_RANGES = [
+  "today",
+  "week",
+  "month",
+  "lastMonth",
+  "year",
+  "custom",
+] as const;
+export type DateRangePreset = (typeof DATE_RANGES)[number];
+
+/** Accounting report identifiers (Financial Reports section). */
+export const ACCOUNTING_REPORTS = [
+  "daily",
+  "monthly",
+  "annual",
+  "expenseCategories",
+  "transport",
+  "materialPurchases",
+  "payrollMonthly",
+  "outstandingSalaries",
+  "staffAdvances",
+  "paymentHistory",
+  "outstandingBalances",
+  "orderProfitability",
+  "operatingPerformance",
+] as const;
+export type AccountingReport = (typeof ACCOUNTING_REPORTS)[number];
+
+/** Default currency for the whole accounting module (extensible). */
+export const DEFAULT_CURRENCY = "XAF";
+
+export function isPaymentMethod(value: string): value is PaymentMethod {
+  return (PAYMENT_METHODS as readonly string[]).includes(value);
+}
+
 // --- Shared API types ------------------------------------------------------------
 
 export type SessionUser = {

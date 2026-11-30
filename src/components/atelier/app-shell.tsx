@@ -26,6 +26,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { initials, timeAgo } from "@/lib/format";
+import { motion } from "framer-motion";
 import {
   Bell,
   LayoutDashboard,
@@ -43,6 +44,13 @@ import {
   LogOut,
   CheckCheck,
   Circle,
+  Wallet,
+  Banknote,
+  Receipt,
+  HardHat,
+  HandCoins,
+  Truck,
+  FileSpreadsheet,
 } from "lucide-react";
 
 type NavItem = { view: View; labelKey: string; icon: React.ComponentType<{ className?: string }> };
@@ -69,24 +77,39 @@ function navFor(user: SessionUser): NavSection[] {
     {
       titleKey: "shell.section.production",
       items: [
-        // Fixed PRODUCTION-section order: Customers → Orders → Production →
-        // Create Tasks (matches the atelier workflow: register a customer,
-        // place their order, break it into production tasks).
+        // Fixed PRODUCTION-section order required by the specification:
+        // 1. Customers → 2. Orders → 3. Production. Order creation and
+        // task assignment happen inside the unified Orders workflow.
         { view: "customers", labelKey: "shell.nav.customers", icon: Users },
         { view: "orders", labelKey: "shell.nav.orders", icon: Package },
         { view: "tasks", labelKey: "shell.nav.tasks", icon: Shirt },
-        { view: "task-create", labelKey: "shell.nav.taskCreate", icon: ClipboardList },
-      ],
-    },
-    {
-      titleKey: "shell.section.insights",
-      items: [
-        { view: "performance", labelKey: "shell.nav.performance", icon: TrendingUp },
-        { view: "incentives", labelKey: "shell.nav.incentives", icon: Gift },
-        { view: "reports", labelKey: "shell.nav.reports", icon: FileBarChart },
       ],
     },
   ];
+  // ACCOUNTING — restricted to roles holding the accounting.view permission
+  // (server-side enforcement applies to every /api/atelier/accounting route).
+  if (user.permissions.includes("accounting.view" as never)) {
+    sections.push({
+      titleKey: "shell.section.accounting",
+      items: [
+        { view: "accounting-dashboard", labelKey: "shell.nav.accountingDashboard", icon: Wallet },
+        { view: "income", labelKey: "shell.nav.income", icon: Banknote },
+        { view: "expenses", labelKey: "shell.nav.expenses", icon: Receipt },
+        { view: "payroll", labelKey: "shell.nav.payroll", icon: HardHat },
+        { view: "advances", labelKey: "shell.nav.advances", icon: HandCoins },
+        { view: "suppliers", labelKey: "shell.nav.suppliers", icon: Truck },
+        { view: "accounting-reports", labelKey: "shell.nav.accountingReports", icon: FileSpreadsheet },
+      ],
+    });
+  }
+  sections.push({
+    titleKey: "shell.section.insights",
+    items: [
+      { view: "performance", labelKey: "shell.nav.performance", icon: TrendingUp },
+      { view: "incentives", labelKey: "shell.nav.incentives", icon: Gift },
+      { view: "reports", labelKey: "shell.nav.reports", icon: FileBarChart },
+    ],
+  });
   if (user.role === "MANAGEMENT") {
     sections.push({
       titleKey: "shell.section.administration",
@@ -116,6 +139,8 @@ function viewTitleKey(view: View, role: string): string {
     "task-create": "shell.view.taskCreate",
     "task-detail": "shell.view.taskDetail",
     orders: "shell.view.orders",
+    "order-create": "shell.view.orderCreate",
+    "order-detail": "shell.view.orderDetail",
     customers: "shell.view.customers",
     performance: "shell.view.performance",
     incentives: "shell.view.incentives",
@@ -124,6 +149,13 @@ function viewTitleKey(view: View, role: string): string {
     audit: "shell.view.audit",
     stages: "shell.view.stages",
     notifications: "shell.view.notifications",
+    "accounting-dashboard": "shell.view.accountingDashboard",
+    income: "shell.view.income",
+    expenses: "shell.view.expenses",
+    payroll: "shell.view.payroll",
+    advances: "shell.view.advances",
+    suppliers: "shell.view.suppliers",
+    "accounting-reports": "shell.view.accountingReports",
   };
   return map[view];
 }
@@ -151,28 +183,97 @@ function NavList({
             {section.items.map((item) => {
               const active = view === item.view;
               return (
-                <button
+                <motion.button
                   key={item.view}
                   onClick={() => {
                     navigate(item.view);
                     onNavigate?.();
                   }}
+                  whileTap={{ scale: 0.97 }}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors text-left",
+                    "relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors text-left",
                     active
                       ? "bg-sidebar-primary/20 text-sidebar-primary"
                       : "text-stone-300 hover:bg-white/5 hover:text-white"
                   )}
                 >
+                  {active && (
+                    <motion.span
+                      layoutId="nav-indicator"
+                      className="absolute left-0 inset-y-1 w-1 rounded-full bg-primary"
+                      transition={{ type: "spring", stiffness: 400, damping: 32 }}
+                    />
+                  )}
                   <item.icon className="size-4 shrink-0" />
                   <span className="truncate">{t(item.labelKey)}</span>
-                </button>
+                </motion.button>
               );
             })}
           </div>
         </div>
       ))}
+    </nav>
+  );
+}
+
+/** Mobile bottom navigation for STAFF — thumb-friendly fast access to the
+ * three destinations staff use constantly (dashboard, my tasks, inbox). */
+function StaffBottomNav({
+  view,
+  navigate,
+  unreadCount,
+}: {
+  view: View;
+  navigate: (v: View) => void;
+  unreadCount: number;
+}) {
+  const { t } = useI18n();
+  const items: NavItem[] = [
+    { view: "dashboard", labelKey: "shell.nav.myDashboard", icon: LayoutDashboard },
+    { view: "tasks", labelKey: "shell.nav.myTasks", icon: ClipboardList },
+    { view: "notifications", labelKey: "shell.nav.notifications", icon: Bell },
+  ];
+  return (
+    <nav
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t bg-background/95 backdrop-blur"
+      aria-label={t("shell.navAria")}
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <div className="grid grid-cols-3">
+        {items.map((item) => {
+          const active = view === item.view;
+          return (
+            <motion.button
+              key={item.view}
+              onClick={() => navigate(item.view)}
+              whileTap={{ scale: 0.94 }}
+              className={cn(
+                "relative flex flex-col items-center gap-0.5 py-2 min-h-[56px] justify-center text-[11px] font-medium transition-colors",
+                active ? "text-primary" : "text-muted-foreground"
+              )}
+              aria-current={active ? "page" : undefined}
+            >
+              <span className="relative">
+                <item.icon className="size-5" />
+                {item.view === "notifications" && unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
+              </span>
+              <span className="truncate max-w-full px-1">{t(item.labelKey)}</span>
+              {active && (
+                <motion.span
+                  layoutId="bottomnav-indicator"
+                  className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-primary"
+                  transition={{ type: "spring", stiffness: 400, damping: 32 }}
+                />
+              )}
+            </motion.button>
+          );
+        })}
+      </div>
     </nav>
   );
 }
@@ -443,7 +544,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          <main className="flex-1 px-4 sm:px-6 py-6 w-full max-w-[1400px] mx-auto">{children}</main>
+          <main className="flex-1 px-4 sm:px-6 py-6 w-full max-w-[1400px] mx-auto">
+            {children}
+          </main>
 
           {/* Sticky footer */}
           <footer className="mt-auto border-t bg-background">
@@ -452,6 +555,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p>{t("shell.footer.right")}</p>
             </div>
           </footer>
+
+          {/* Mobile bottom navigation keeps a safe gap above itself so the
+              footer (and page content) is never covered on small screens. */}
+          {user.role === "STAFF" ? (
+            <StaffBottomNav view={view} navigate={navigate} unreadCount={unreadCount} />
+          ) : null}
+          {user.role === "STAFF" ? <div className="h-14 lg:hidden" aria-hidden="true" /> : null}
         </div>
       </div>
     </div>

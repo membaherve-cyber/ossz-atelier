@@ -894,6 +894,53 @@ async function main() {
     ],
   });
 
+  // ---------------------------------------------------------------------
+  // 11. Default expense categories (accounting configuration — no demo
+  //     financial figures are seeded; dashboards use real records only).
+  // ---------------------------------------------------------------------
+  const expenseCategories: Array<[string, string, string]> = [
+    // code, name, group
+    ["MAT-FABRICS", "Fabrics", "MATERIALS"],
+    ["MAT-THREADS", "Threads", "MATERIALS"],
+    ["MAT-BUTTONS", "Buttons", "MATERIALS"],
+    ["MAT-ZIPPERS", "Zippers", "MATERIALS"],
+    ["MAT-LININGS", "Linings", "MATERIALS"],
+    ["MAT-INTERFACING", "Interfacing", "MATERIALS"],
+    ["MAT-NEEDLES", "Needles", "MATERIALS"],
+    ["MAT-OTHER", "Other tailoring materials", "MATERIALS"],
+    ["TRN-PURCHASE", "Transport for material purchases", "TRANSPORT"],
+    ["TRN-COLLECT", "Transport for fabric/accessories collection", "TRANSPORT"],
+    ["TRN-CUSTOMER", "Transport for customer assignments", "TRANSPORT"],
+    ["TRN-DELIVERY", "Delivery and collection expenses", "TRANSPORT"],
+    ["TRN-STAFF", "Staff transportation allowances", "TRANSPORT"],
+    ["TRN-MOTO", "Motorcycle or taxi fares", "TRANSPORT"],
+    ["TRN-OTHER", "Other logistics expenses", "TRANSPORT"],
+    ["OPS-ELECTRICITY", "Electricity", "OPERATIONS"],
+    ["OPS-WATER", "Water", "OPERATIONS"],
+    ["OPS-INTERNET", "Internet", "OPERATIONS"],
+    ["OPS-RENT", "Rent", "OPERATIONS"],
+    ["OPS-CLEANING", "Cleaning", "OPERATIONS"],
+    ["OPS-MAINTENANCE", "Maintenance", "OPERATIONS"],
+    ["OPS-REPAIRS", "Machine repairs", "OPERATIONS"],
+    ["OPS-SERVICING", "Equipment servicing", "OPERATIONS"],
+    ["PER-SALARIES", "Monthly salaries", "PERSONNEL"],
+    ["PER-DAILY", "Daily wages", "PERSONNEL"],
+    ["PER-TEMP", "Temporary staff payments", "PERSONNEL"],
+    ["PER-OVERTIME", "Overtime", "PERSONNEL"],
+    ["PER-ALLOWANCES", "Staff allowances", "PERSONNEL"],
+    ["PER-BONUSES", "Approved bonuses", "PERSONNEL"],
+    ["ADM-STATIONERY", "Stationery", "ADMIN"],
+    ["ADM-PRINTING", "Printing", "ADMIN"],
+    ["ADM-COMMUNICATION", "Communication", "ADMIN"],
+    ["ADM-SUPPLIES", "Office supplies", "ADMIN"],
+    ["ADM-BANK", "Bank charges", "ADMIN"],
+    ["ADM-OTHER", "Other administrative costs", "ADMIN"],
+    ["OTH-OTHER", "Other expenses", "OTHER"],
+  ];
+  await db.expenseCategory.createMany({
+    data: expenseCategories.map(([code, name, group]) => ({ code, name, group })),
+  });
+
   console.log("Seed complete.");
   console.log("Accounts (passwords come from SEED_*_PASSWORD env variables; generated ones are printed here once):");
   for (const p of seededPasswords) {

@@ -3,12 +3,17 @@
 // PATCH /api/atelier/incentives/records/[id]
 //   { action: "REVIEW",  status: "APPROVED" | "REJECTED", ... }  — Management only
 //   { action: "PAYMENT", paymentStatus: "PAID", ... }            — Management only
+//
+// Accounting integration: approving a record also creates the matching
+// IncentivePayment payable (accounting module pays it); marking the record
+// paid mirrors the payment onto that payable (created if missing).
 
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ApiError, json, parseBody, withApi } from "@/lib/api";
 import { requirePermission, requireUser } from "@/lib/auth";
 import { logAudit } from "@/lib/atelier/audit";
+import { PAYMENT_METHODS } from "@/lib/atelier/constants";
 
 type RecordPayload = {
   id: string;
@@ -85,6 +90,7 @@ const paymentSchema = z.object({
     .string()
     .refine((v) => !Number.isNaN(new Date(v).getTime()), "Invalid payment date")
     .optional(),
+  paymentMethod: z.enum(PAYMENT_METHODS).optional(),
 });
 
 const patchSchema = z.discriminatedUnion("action", [reviewSchema, paymentSchema]);
@@ -113,24 +119,58 @@ export const PATCH = withApi(
 
       if (body.status === "APPROVED") {
         const amount = body.approvedAmount ?? record.proposedAmount;
-        const updated = await db.incentiveRecord.update({
-          where: { id },
-          data: {
-            status: "APPROVED",
-            approvedAmount: amount,
-            approvedById: user.id,
-            approvedByName: user.name,
-            approvalComments: body.approvalComments ?? null,
-            managementComments: body.managementComments ?? null,
-          },
+        // Financial history ints only — the approved amount is rounded to XAF.
+        const payableAmount = Math.round(amount);
+        const approvedAt = new Date();
+
+        const updated = await db.$transaction(async (tx) => {
+          const rec = await tx.incentiveRecord.update({
+            where: { id },
+            data: {
+              status: "APPROVED",
+              approvedAmount: amount,
+              approvedById: user.id,
+              approvedByName: user.name,
+              approvalComments: body.approvalComments ?? null,
+              managementComments: body.managementComments ?? null,
+            },
+          });
+          // Accounting payable — one per approved incentive record.
+          const payable = await tx.incentivePayment.upsert({
+            where: { incentiveRecordId: id },
+            create: {
+              incentiveRecordId: id,
+              staffId: rec.staffId,
+              staffName: rec.staffName,
+              period: rec.period,
+              amount: payableAmount,
+              approvedAt,
+              approvedByName: rec.approvedByName,
+              recordedById: user.id,
+              recordedByName: user.name,
+            },
+            update: {
+              amount: payableAmount,
+              approvedByName: rec.approvedByName,
+              paymentStatus: "UNPAID",
+            },
+          });
+          return { rec, payable };
         });
+
         await logAudit(user, "INCENTIVE_APPROVED", "INCENTIVE_RECORD", id, {
           recordId: id,
           amount,
-          staffName: updated.staffName,
-          period: updated.period,
+          staffName: updated.rec.staffName,
+          period: updated.rec.period,
         });
-        return json({ record: serializeRecord(updated) });
+        await logAudit(user, "INCENTIVE_PAYABLE_CREATED", "INCENTIVE_PAYMENT", updated.payable.id, {
+          incentiveRecordId: id,
+          amount: payableAmount,
+          staffName: updated.payable.staffName,
+          period: updated.payable.period,
+        });
+        return json({ record: serializeRecord(updated.rec) });
       }
 
       const updated = await db.incentiveRecord.update({
@@ -162,18 +202,45 @@ export const PATCH = withApi(
     }
 
     const paymentDate = body.paymentDate ? new Date(body.paymentDate) : new Date();
-    const updated = await db.incentiveRecord.update({
-      where: { id },
-      data: { paymentStatus: "PAID", paymentDate },
+    const updated = await db.$transaction(async (tx) => {
+      const rec = await tx.incentiveRecord.update({
+        where: { id },
+        data: { paymentStatus: "PAID", paymentDate },
+      });
+      // Mirror onto the accounting payable — create it if missing.
+      const payable = await tx.incentivePayment.upsert({
+        where: { incentiveRecordId: id },
+        create: {
+          incentiveRecordId: id,
+          staffId: rec.staffId,
+          staffName: rec.staffName,
+          period: rec.period,
+          amount: Math.round(rec.approvedAmount ?? rec.proposedAmount),
+          approvedAt: new Date(),
+          approvedByName: rec.approvedByName,
+          paymentStatus: "PAID",
+          paymentDate,
+          paymentMethod: body.paymentMethod ?? null,
+          recordedById: user.id,
+          recordedByName: user.name,
+        },
+        update: {
+          paymentStatus: "PAID",
+          paymentDate,
+          ...(body.paymentMethod ? { paymentMethod: body.paymentMethod } : {}),
+        },
+      });
+      return { rec, payable };
     });
 
     await logAudit(user, "INCENTIVE_PAYMENT_RECORDED", "INCENTIVE_RECORD", id, {
       recordId: id,
-      staffName: updated.staffName,
-      amount: updated.approvedAmount,
+      staffName: updated.rec.staffName,
+      amount: updated.rec.approvedAmount,
       paymentDate: paymentDate.toISOString(),
+      paymentMethod: body.paymentMethod ?? null,
     });
 
-    return json({ record: serializeRecord(updated) });
+    return json({ record: serializeRecord(updated.rec) });
   }
 );

@@ -46,6 +46,12 @@ export const PERMISSIONS = [
   "incentives.approve",
   "incentives.payment",
   "audit.view",
+  // --- Accounting (workshop financial management) ---
+  "accounting.view", // financial dashboard + income/expenses/advances/suppliers read
+  "accounting.manage", // record payments, expenses, purchases, suppliers, categories
+  "accounting.approve", // final authority: approve expenses, payroll, advances (MANAGEMENT only)
+  "accounting.reports", // financial reports & exports
+  "accounting.salaries", // salary profiles + payroll (confidential)
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -68,6 +74,12 @@ const ADMIN_PERMISSIONS: readonly Permission[] = [
   "performance.view",
   "incentives.view",
   "incentives.prepare",
+  // Accounting: Admin can view, record data, prepare payroll and read
+  // reports, but approval authority stays with MANAGEMENT.
+  "accounting.view",
+  "accounting.manage",
+  "accounting.reports",
+  "accounting.salaries",
 ];
 
 const MATRIX: Record<Role, readonly Permission[]> = {

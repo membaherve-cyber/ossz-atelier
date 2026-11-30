@@ -1,6 +1,7 @@
 "use client";
 
 // OSSZ ATELIER — application root: session bootstrap + view router.
+// Views render inside PageTransition for smooth, mobile-app-style changes.
 
 import { useEffect } from "react";
 import { useAppStore } from "./store";
@@ -20,7 +21,17 @@ import { ReportsView } from "./views/reports-view";
 import { AuditView } from "./views/audit-view";
 import { StagesView } from "./views/stages-view";
 import { NotificationsView } from "./views/notifications-view";
+import { OrderCreateView } from "./views/order-create-view";
+import { OrderDetailView } from "./views/order-detail-view";
+import { AccountingDashboardView } from "./views/accounting-dashboard-view";
+import { IncomeView } from "./views/income-view";
+import { ExpensesView } from "./views/expenses-view";
+import { PayrollView } from "./views/payroll-view";
+import { AdvancesView } from "./views/advances-view";
+import { SuppliersView } from "./views/suppliers-view";
+import { AccountingReportsView } from "./views/accounting-reports-view";
 import { ErrorBoundary } from "./error-boundary";
+import { PageTransition } from "./motion-bits";
 import { Scissors } from "lucide-react";
 
 export default function AtelierApp() {
@@ -51,7 +62,13 @@ export default function AtelierApp() {
     return <LoginView />;
   }
 
-  return <AppShell><ErrorBoundary label={view}>{renderView(view)}</ErrorBoundary></AppShell>;
+  return (
+    <AppShell>
+      <ErrorBoundary label={view}>
+        <PageTransition keyName={view}>{renderView(view)}</PageTransition>
+      </ErrorBoundary>
+    </AppShell>
+  );
 }
 
 function renderView(view: string) {
@@ -64,6 +81,10 @@ function renderView(view: string) {
       return <TaskDetailView />;
     case "orders":
       return <OrdersView />;
+    case "order-create":
+      return <OrderCreateView />;
+    case "order-detail":
+      return <OrderDetailView />;
     case "customers":
       return <CustomersView />;
     case "users":
@@ -80,6 +101,20 @@ function renderView(view: string) {
       return <StagesView />;
     case "notifications":
       return <NotificationsView />;
+    case "accounting-dashboard":
+      return <AccountingDashboardView />;
+    case "income":
+      return <IncomeView />;
+    case "expenses":
+      return <ExpensesView />;
+    case "payroll":
+      return <PayrollView />;
+    case "advances":
+      return <AdvancesView />;
+    case "suppliers":
+      return <SuppliersView />;
+    case "accounting-reports":
+      return <AccountingReportsView />;
     default:
       return <DashboardView />;
   }

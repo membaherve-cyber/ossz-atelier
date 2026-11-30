@@ -14,6 +14,8 @@ export type View =
   | "task-create"
   | "task-detail"
   | "orders"
+  | "order-create"
+  | "order-detail"
   | "customers"
   | "performance"
   | "incentives"
@@ -21,7 +23,14 @@ export type View =
   | "users"
   | "audit"
   | "stages"
-  | "notifications";
+  | "notifications"
+  | "accounting-dashboard"
+  | "income"
+  | "expenses"
+  | "payroll"
+  | "advances"
+  | "suppliers"
+  | "accounting-reports";
 
 type SessionStatus = "loading" | "authenticated" | "unauthenticated";
 
@@ -37,6 +46,8 @@ type AppState = {
   logout: () => Promise<void>;
   navigate: (view: View, params?: Record<string, string>) => void;
   openTask: (taskId: string) => void;
+  openOrder: (orderId: string) => void;
+  startNewOrder: () => void;
   setUnreadCount: (n: number) => void;
   setLang: (lang: Lang) => void;
   applyStoredLang: () => void;
@@ -103,6 +114,10 @@ export const useAppStore = create<AppState>((set) => ({
   navigate: (view, params = {}) => set({ view, viewParams: params }),
 
   openTask: (taskId) => set({ view: "task-detail", viewParams: { taskId } }),
+
+  openOrder: (orderId) => set({ view: "order-detail", viewParams: { orderId } }),
+
+  startNewOrder: () => set({ view: "order-create", viewParams: {} }),
 
   setUnreadCount: (n) => set({ unreadCount: n }),
 

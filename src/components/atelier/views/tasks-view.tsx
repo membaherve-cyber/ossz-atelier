@@ -59,6 +59,7 @@ export function TasksView() {
   const user = useAppStore((s) => s.user);
   const openTask = useAppStore((s) => s.openTask);
   const navigate = useAppStore((s) => s.navigate);
+  const startNewOrder = useAppStore((s) => s.startNewOrder);
   const { toast } = useToast();
   const { t, lang } = useI18n();
   const supervisor = isSupervisor(user);
@@ -184,7 +185,7 @@ export function TasksView() {
         }
       >
         {supervisor && (
-          <Button size="sm" onClick={() => navigate("task-create")}>
+          <Button size="sm" onClick={() => startNewOrder()}>
             <Plus className="size-4" />
             {t("tasks.createTasks")}
           </Button>

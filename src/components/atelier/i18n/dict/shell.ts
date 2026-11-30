@@ -14,6 +14,8 @@ const entries: DictEntries = {
   "shell.section.overview": { en: "Overview", fr: "Vue d'ensemble" },
   "shell.section.production": { en: "Production", fr: "Production" },
   "shell.section.insights": { en: "Insights", fr: "Analyses" },
+  "shell.section.accounting": { en: "Accounting", fr: "Comptabilité" },
+  "shell.section.more": { en: "More", fr: "Plus" },
   "shell.section.administration": { en: "Administration", fr: "Administration" },
 
   // --- Nav items ------------------------------------------------------------------
@@ -33,6 +35,15 @@ const entries: DictEntries = {
   "shell.nav.stages": { en: "Production Stages", fr: "Étapes de production" },
   "shell.nav.audit": { en: "Audit History", fr: "Historique d'audit" },
 
+  // --- Accounting nav items -------------------------------------------------------------
+  "shell.nav.accountingDashboard": { en: "Financial Dashboard", fr: "Tableau de bord financier" },
+  "shell.nav.income": { en: "Income and Payments", fr: "Revenus et paiements" },
+  "shell.nav.expenses": { en: "Expenses", fr: "Dépenses" },
+  "shell.nav.payroll": { en: "Salaries and Payroll", fr: "Salaires et paie" },
+  "shell.nav.advances": { en: "Staff Advances", fr: "Avances au personnel" },
+  "shell.nav.suppliers": { en: "Suppliers and Purchases", fr: "Fournisseurs et achats" },
+  "shell.nav.accountingReports": { en: "Financial Reports", fr: "Rapports financiers" },
+
   // --- View titles (header) -----------------------------------------------------------
   "shell.view.dashboard": { en: "Dashboard", fr: "Tableau de bord" },
   "shell.view.tasks": { en: "Production", fr: "Production" },
@@ -48,6 +59,15 @@ const entries: DictEntries = {
   "shell.view.audit": { en: "Audit History", fr: "Historique d'audit" },
   "shell.view.stages": { en: "Production Stages", fr: "Étapes de production" },
   "shell.view.notifications": { en: "Notifications", fr: "Notifications" },
+  "shell.view.orderCreate": { en: "New Order", fr: "Nouvelle commande" },
+  "shell.view.orderDetail": { en: "Order Details", fr: "Détails de la commande" },
+  "shell.view.accountingDashboard": { en: "Financial Dashboard", fr: "Tableau de bord financier" },
+  "shell.view.income": { en: "Income and Payments", fr: "Revenus et paiements" },
+  "shell.view.expenses": { en: "Expenses", fr: "Dépenses" },
+  "shell.view.payroll": { en: "Salaries and Payroll", fr: "Salaires et paie" },
+  "shell.view.advances": { en: "Staff Advances", fr: "Avances au personnel" },
+  "shell.view.suppliers": { en: "Suppliers and Purchases", fr: "Fournisseurs et achats" },
+  "shell.view.accountingReports": { en: "Financial Reports", fr: "Rapports financiers" },
 
   // --- Header controls --------------------------------------------------------------------
   "shell.logoAria": {

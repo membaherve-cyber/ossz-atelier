@@ -14,7 +14,7 @@ const entries: DictEntries = {
     en: "Your assigned garment pieces and their production status.",
     fr: "Vos pièces de confection affectées et leur état de production.",
   },
-  "tasks.createTasks": { en: "Create Tasks", fr: "Créer des tâches" },
+  "tasks.createTasks": { en: "New Order", fr: "Nouvelle commande" },
 
   // --- Filter bar ----------------------------------------------------------------
   "tasks.searchPlaceholder": {

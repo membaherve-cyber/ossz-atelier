@@ -43,6 +43,7 @@ export function DashboardView() {
   const { t, lang } = useI18n();
   const user = useAppStore((s) => s.user);
   const navigate = useAppStore((s) => s.navigate);
+  const startNewOrder = useAppStore((s) => s.startNewOrder);
   const openTask = useAppStore((s) => s.openTask);
   const [data, setData] = useState<ManagerDashboard | StaffDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -155,7 +156,7 @@ export function DashboardView() {
         title={t("dash.managerTitle", { role: supervisorName })}
         description={t("dash.managerDesc")}
       >
-        <Button size="sm" onClick={() => navigate("task-create")}>
+        <Button size="sm" onClick={() => startNewOrder()}>
           <Shirt className="size-4 mr-1.5" />
           {t("dash.createTasks")}
         </Button>

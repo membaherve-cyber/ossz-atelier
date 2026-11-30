@@ -16,6 +16,7 @@ export type TaskSummary = {
   customerName: string;
   garmentPiece: string;
   category: string;
+  quantity: number;
   instructions: string | null;
   status: string;
   progress: number;
@@ -142,6 +143,8 @@ export type OrderSummary = {
   instructions: string | null;
   priority: string;
   notes: string | null;
+  totalValue: number | null;
+  isDraft: boolean;
   createdAt: string;
   taskCount: number;
   completedTaskCount: number;
@@ -308,4 +311,317 @@ export type AuditRecord = {
   entityId: string | null;
   details: string | null;
   createdAt: string;
+};
+
+// --- Unified order creation & order detail -------------------------------------
+
+export type OrderPieceInput = {
+  garmentPiece: string;
+  category?: string;
+  quantity?: number;
+  instructions?: string | null;
+  deadline?: string | null;
+  priority?: string;
+  assignedStaffId?: string | null;
+};
+
+export type CreateOrderPayload = {
+  orderNumber: string;
+  customerId?: string;
+  newCustomer?: {
+    name: string;
+    phone: string;
+    email?: string;
+    address?: string;
+    notes?: string;
+  };
+  orderDate: string;
+  expectedDeliveryDate?: string | null;
+  description: string;
+  garmentCategory: string;
+  numberOfPieces?: number;
+  totalValue?: number | null;
+  instructions?: string;
+  notes?: string;
+  priority?: string;
+  draft?: boolean;
+  pieces?: OrderPieceInput[];
+};
+
+export type OrderDetailPayment = {
+  id: string;
+  reference: string;
+  amount: number;
+  paymentDate: string;
+  method: string;
+  transactionRef: string | null;
+  notes: string | null;
+  recordedByName: string | null;
+  outstandingAfter: number | null;
+};
+
+export type OrderActivityEvent = {
+  id: string;
+  kind: "ASSIGNMENT" | "STATUS" | "COMMENT" | "PAYMENT" | "LABOUR" | "CREATION";
+  label: string;
+  userName: string;
+  detail: string;
+  createdAt: string;
+};
+
+export type OrderLabourAllocationRow = {
+  id: string;
+  amount: number;
+  note: string | null;
+  date: string;
+  allocatedByName: string | null;
+};
+
+export type OrderDetail = {
+  order: OrderSummary & {
+    totalValue: number | null;
+    isDraft: boolean;
+    customerEmail: string | null;
+    customerAddress: string | null;
+    customerNotes: string | null;
+  };
+  tasks: TaskSummary[];
+  payments: OrderDetailPayment[];
+  financials: OrderFinancials;
+  activity: OrderActivityEvent[];
+  labourAllocations: OrderLabourAllocationRow[];
+};
+
+// --- Accounting ------------------------------------------------------------------
+
+export type OrderFinancials = {
+  orderValue: number | null;
+  paymentsReceived: number;
+  outstanding: number | null;
+  paymentCount: number;
+  materialCosts: number;
+  transportCosts: number;
+  otherExpenses: number;
+  purchaseCosts: number;
+  labourAllocated: number;
+  totalProductionCost: number;
+  grossContribution: number | null;
+  costsAreEstimates: { materials: boolean; labour: boolean };
+};
+
+export type PaymentRow = {
+  id: string;
+  reference: string;
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  orderValue: number | null;
+  amount: number;
+  outstandingAfter: number | null;
+  paymentDate: string;
+  method: string;
+  transactionRef: string | null;
+  notes: string | null;
+  recordedByName: string | null;
+  createdAt: string;
+};
+
+export type ExpenseCategoryRow = {
+  id: string;
+  code: string | null;
+  name: string;
+  group: string;
+  description: string | null;
+  isActive: boolean;
+  expenseCount: number;
+};
+
+export type ExpenseRow = {
+  id: string;
+  reference: string;
+  categoryId: string;
+  categoryName: string;
+  categoryGroup: string;
+  description: string;
+  amount: number;
+  currency: string;
+  dateIncurred: string;
+  paymentDate: string | null;
+  paymentMethod: string | null;
+  payee: string | null;
+  orderId: string | null;
+  orderNumber: string | null;
+  taskId: string | null;
+  staffId: string | null;
+  staffName: string | null;
+  status: string;
+  remarks: string | null;
+  hasReceipt: boolean;
+  receiptName: string | null;
+  recordedByName: string | null;
+  createdAt: string;
+};
+
+export type SalaryProfileRow = {
+  id: string;
+  staffId: string;
+  staffName: string;
+  remunerationType: string;
+  rate: number;
+  effectiveDate: string;
+  frequency: string;
+  allowance: number;
+  status: string;
+  remarks: string | null;
+  createdByName: string | null;
+};
+
+export type PayrollLineRow = {
+  id: string;
+  staffId: string;
+  staffName: string;
+  baseSalary: number;
+  allowances: number;
+  deductions: number;
+  advancesRecovered: number;
+  bonuses: number;
+  netPay: number;
+  paymentStatus: string;
+  paymentDate: string | null;
+  paymentMethod: string | null;
+  transactionRef: string | null;
+  remarks: string | null;
+};
+
+export type PayrollPeriodRow = {
+  id: string;
+  label: string;
+  periodStart: string;
+  periodEnd: string;
+  status: string;
+  notes: string | null;
+  createdByName: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  lineCount: number;
+  totalNetPay: number;
+  paidTotal: number;
+  lines?: PayrollLineRow[];
+};
+
+export type AdvanceRecoveryRow = {
+  id: string;
+  amount: number;
+  date: string;
+  source: string;
+  note: string | null;
+  recordedByName: string | null;
+};
+
+export type AdvanceRow = {
+  id: string;
+  reference: string;
+  staffId: string;
+  staffName: string;
+  amount: number;
+  dateIssued: string;
+  reason: string | null;
+  paymentMethod: string | null;
+  repaymentPlan: string | null;
+  recoveredAmount: number;
+  outstanding: number;
+  status: string;
+  recordedByName: string | null;
+  createdAt: string;
+  recoveries?: AdvanceRecoveryRow[];
+};
+
+export type SupplierRow = {
+  id: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  email: string | null;
+  materials: string | null;
+  notes: string | null;
+  isActive: boolean;
+  purchaseCount: number;
+  totalPurchases: number;
+};
+
+export type PurchaseItemRow = {
+  id: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+};
+
+export type PurchaseRow = {
+  id: string;
+  reference: string;
+  supplierId: string;
+  supplierName: string;
+  purchaseDate: string;
+  description: string;
+  totalCost: number;
+  paidAmount: number;
+  paymentStatus: string;
+  paymentMethod: string | null;
+  orderId: string | null;
+  orderNumber: string | null;
+  hasReceipt: boolean;
+  receiptName: string | null;
+  recordedByName: string | null;
+  items?: PurchaseItemRow[];
+};
+
+export type FinancialDashboard = {
+  range: { from: string; to: string; preset: string };
+  cards: {
+    totalRevenue: number;
+    paymentsReceived: number;
+    outstandingBalances: number;
+    totalExpenses: number;
+    pendingExpenses: number;
+    totalSalaries: number;
+    salariesOutstanding: number;
+    advancesOutstanding: number;
+    incentivesPayable: number;
+    netOperatingResult: number;
+    currentMonthRevenue: number;
+    currentMonthExpenses: number;
+  };
+  series: Array<{ label: string; revenue: number; payments: number; expenses: number }>;
+  categoryBreakdown: Array<{ name: string; group: string; amount: number }>;
+  monthly: Array<{ label: string; revenue: number; payments: number; expenses: number }>;
+};
+
+export type IncentivePaymentRow = {
+  id: string;
+  incentiveRecordId: string;
+  staffId: string;
+  staffName: string;
+  period: string;
+  amount: number;
+  approvedAt: string;
+  approvedByName: string | null;
+  paymentStatus: string;
+  paymentDate: string | null;
+  paymentMethod: string | null;
+};
+
+export type ReportColumn = {
+  key: string;
+  labelKey: string; // i18n key resolved client-side
+  align?: "left" | "right";
+};
+
+export type ReportResult = {
+  type: string;
+  from: string | null;
+  to: string | null;
+  columns: ReportColumn[];
+  rows: Array<Record<string, string | number | null>>;
+  totals: Record<string, number | null>;
 };

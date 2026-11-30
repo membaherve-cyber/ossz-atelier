@@ -18,6 +18,9 @@ import reports from "./reports";
 import users from "./users";
 import stages from "./stages";
 import audit from "./audit";
+import accounting from "./accounting";
+import orderCreate from "./order-create";
+import orderDetail from "./order-detail";
 
 const merged: DictEntries = Object.assign(
   {},
@@ -36,7 +39,10 @@ const merged: DictEntries = Object.assign(
   reports,
   users,
   stages,
-  audit
+  audit,
+  accounting,
+  orderCreate,
+  orderDetail
 );
 
 export { merged };

@@ -159,6 +159,7 @@ type TaskWithRelations = {
   orderId: string;
   garmentPiece: string;
   category: string;
+  quantity: number;
   instructions: string | null;
   status: string;
   progress: number;
@@ -185,6 +186,7 @@ export function serializeTask(t: TaskWithRelations) {
     customerName: t.order.customer.name,
     garmentPiece: t.garmentPiece,
     category: t.category,
+    quantity: t.quantity,
     instructions: t.instructions,
     status: t.status,
     progress: t.progress,

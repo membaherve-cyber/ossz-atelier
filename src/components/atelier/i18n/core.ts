@@ -110,6 +110,40 @@ export function paymentStatusLabel(status: string, lang: Lang = currentLang()): 
   return translate(`paymentStatus.${status}`, lang);
 }
 
+// --- Accounting label helpers ---------------------------------------------------
+
+export function payMethodLabel(method: string, lang: Lang = currentLang()): string {
+  return translate(`acc.payMethod.${method}`, lang);
+}
+
+export function expenseStatusLabel(status: string, lang: Lang = currentLang()): string {
+  return translate(`acc.expStatus.${status}`, lang);
+}
+
+export function expenseGroupLabel(group: string, lang: Lang = currentLang()): string {
+  return translate(`acc.group.${group}`, lang);
+}
+
+export function remunerationLabel(type: string, lang: Lang = currentLang()): string {
+  return translate(`acc.remuneration.${type}`, lang);
+}
+
+export function payrollStatusLabel(status: string, lang: Lang = currentLang()): string {
+  return translate(`acc.payrollStatus.${status}`, lang);
+}
+
+export function advanceStatusLabel(status: string, lang: Lang = currentLang()): string {
+  return translate(`acc.advStatus.${status}`, lang);
+}
+
+export function purchasePayLabel(status: string, lang: Lang = currentLang()): string {
+  return translate(`acc.purchasePay.${status}`, lang);
+}
+
+export function rangeLabel(preset: string, lang: Lang = currentLang()): string {
+  return translate(`acc.range.${preset}`, lang);
+}
+
 /**
  * Display title for a notification. Falls back to the stored (English) title
  * when the notification type has no translated entry — e.g. for legacy or
